@@ -1,0 +1,311 @@
+{
+  "data": {
+    "tokenizer": null,
+    "train_files": "",
+    "val_files": "",
+    "train_data_num": 100000,
+    "val_data_num": null,
+    "prompt_key": "prompt",
+    "max_prompt_length": 4096,
+    "max_response_length": 500,
+    "max_start_length": 2048,
+    "max_obs_length": 500,
+    "train_batch_size": 256,
+    "val_batch_size": 64,
+    "return_raw_input_ids": false,
+    "return_raw_chat": false,
+    "shuffle_train_dataloader": true,
+    "enable_thinking": false,
+    "seed": 42
+  },
+  "actor_rollout_ref": {
+    "hybrid_engine": true,
+    "model": {
+      "path": "",
+      "external_lib": "recipe.tree_ppo.actor_patch",
+      "override_config": {},
+      "enable_gradient_checkpointing": true,
+      "use_remove_padding": true
+    },
+    "actor": {
+      "strategy": "fsdp",
+      "policy_loss": "grpo",
+      "ppo_mini_batch_size": 128,
+      "ppo_micro_batch_size": 32,
+      "ppo_mini_batch_size_fixed": null,
+      "ppo_micro_batch_size_fixed": null,
+      "use_dynamic_bsz": false,
+      "ppo_max_token_len_per_gpu": 16384,
+      "grad_clip": 1.0,
+      "state_masking": true,
+      "clip_ratio": 0.2,
+      "clip_ratio_low": 0.02,
+      "clip_ratio_high": 0.03,
+      "clip_ratio_c": 3.0,
+      "loss_agg_mode": "token-mean",
+      "entropy_coeff": 0.001,
+      "use_kl_loss": true,
+      "kl_loss_coef": 0.001,
+      "kl_loss_type": "low_var_kl",
+      "ppo_epochs": 1,
+      "shuffle": false,
+      "ulysses_sequence_parallel_size": 1,
+      "optim": {
+        "lr": 1e-06,
+        "lr_warmup_steps_ratio": 0.285,
+        "min_lr_ratio": null,
+        "warmup_style": "constant",
+        "total_training_steps": -1
+      },
+      "fsdp_config": {
+        "wrap_policy": {
+          "min_num_params": 0
+        },
+        "param_offload": false,
+        "grad_offload": false,
+        "optimizer_offload": true,
+        "fsdp_size": -1
+      },
+      "turn_batch_optimization": false,
+      "turn_inference_chunk_size": 16,
+      "turn_forward_max_tokens": 16384,
+      "turn_forward_chunk_size": 2,
+      "policy_loss_mode": "turn_atpo",
+      "turn_ratio_log_clip": 0.0
+    },
+    "ref": {
+      "fsdp_config": {
+        "param_offload": true,
+        "wrap_policy": {
+          "min_num_params": 0
+        },
+        "fsdp_size": -1
+      },
+      "log_prob_micro_batch_size": 32,
+      "log_prob_use_dynamic_bsz": false,
+      "log_prob_max_token_len_per_gpu": 16384,
+      "ulysses_sequence_parallel_size": 1
+    },
+    "rollout": {
+      "name": "vllm",
+      "temperature": 1,
+      "top_k": -1,
+      "top_p": 1.0,
+      "prompt_length": 4096,
+      "response_length": 500,
+      "dtype": "bfloat16",
+      "gpu_memory_utilization": 0.5,
+      "ignore_eos": false,
+      "enforce_eager": false,
+      "free_cache_engine": false,
+      "load_format": "dummy_dtensor",
+      "tensor_model_parallel_size": 1,
+      "max_num_batched_tokens": 8192,
+      "max_num_seqs": 1024,
+      "disable_log_stats": true,
+      "enable_chunked_prefill": false,
+      "log_prob_micro_batch_size": 32,
+      "log_prob_use_dynamic_bsz": false,
+      "log_prob_max_token_len_per_gpu": 16384,
+      "do_sample": true,
+      "n": 1,
+      "n_agent": 2,
+      "tree_search": false,
+      "reward_mode": "tree",
+      "expand_mode": "random",
+      "enable_prefix_caching": false,
+      "warmup_n_agent": 2
+    }
+  },
+  "critic": {
+    "strategy": "fsdp",
+    "optim": {
+      "lr": 1e-05,
+      "lr_warmup_steps_ratio": 0.0,
+      "min_lr_ratio": null,
+      "warmup_style": "constant",
+      "total_training_steps": -1
+    },
+    "model": {
+      "path": "",
+      "tokenizer_path": "",
+      "override_config": {},
+      "external_lib": "recipe.tree_ppo.actor_patch",
+      "enable_gradient_checkpointing": false,
+      "use_remove_padding": false,
+      "fsdp_config": {
+        "param_offload": false,
+        "grad_offload": false,
+        "optimizer_offload": false,
+        "wrap_policy": {
+          "min_num_params": 0
+        },
+        "fsdp_size": -1
+      }
+    },
+    "ppo_mini_batch_size": 128,
+    "ppo_micro_batch_size": 64,
+    "forward_micro_batch_size": 64,
+    "use_dynamic_bsz": false,
+    "ppo_max_token_len_per_gpu": 32768,
+    "forward_max_token_len_per_gpu": 32768,
+    "ulysses_sequence_parallel_size": 1,
+    "ppo_epochs": 1,
+    "shuffle": false,
+    "grad_clip": 1.0,
+    "cliprange_value": 0.5
+  },
+  "reward_model": {
+    "enable": false,
+    "strategy": "fsdp",
+    "model": {
+      "input_tokenizer": "",
+      "path": "",
+      "external_lib": "recipe.tree_ppo.actor_patch",
+      "use_remove_padding": false,
+      "fsdp_config": {
+        "min_num_params": 0,
+        "param_offload": false
+      }
+    },
+    "micro_batch_size": 64,
+    "max_length": null,
+    "ulysses_sequence_parallel_size": 1,
+    "use_dynamic_bsz": false,
+    "forward_max_token_len_per_gpu": 32768,
+    "structure_format_score": 0.2,
+    "final_format_score": 0.1,
+    "retrieval_score": 0.0,
+    "format_invalid_penalty": 0.2,
+    "scheme": "em_binary",
+    "format_bonus": 0.0,
+    "val_pure_em": true
+  },
+  "retriever": {
+    "url": "http://127.0.0.1:8003/retrieve",
+    "topk": 3
+  },
+  "algorithm": {
+    "gamma": 1.0,
+    "lam": 1.0,
+    "adv_estimator": "turn_critic",
+    "adv_estimator_s2": "gae",
+    "no_think_rl": false,
+    "kl_penalty": "kl",
+    "use_kl_in_reward": false,
+    "kl_fix": "none",
+    "kl_ctrl": {
+      "type": "fixed",
+      "kl_coef": 0.001
+    },
+    "state_masking": {
+      "start_state_marker": "<information>",
+      "end_state_marker": "</information>"
+    }
+  },
+  "trainer": {
+    "total_epochs": 200,
+    "total_training_steps": 151,
+    "stage1_training_steps": 151,
+    "project_name": "TreePPO",
+    "experiment_name": "TreePPO",
+    "logger": [
+      "console"
+    ],
+    "nnodes": 1,
+    "n_gpus_per_node": 8,
+    "save_freq": 150,
+    "test_freq": 50,
+    "critic_warmup": 26,
+    "default_hdfs_dir": null,
+    "default_local_dir": "outputs",
+    "checkpoint_steps": [
+      150
+    ],
+    "invalid_action_stop_count": 3,
+    "invalid_action_continue": false,
+    "warmup_extra_rollouts": 4,
+    "save_coldstart_optimizer": true,
+    "val_only": false,
+    "val_before_train": false,
+    "save_training_state": true,
+    "resume_from": "",
+    "turn_critic_init_state": "",
+    "turncritic_trainer_mode": "verl_native",
+    "rollout_keep_awake": false,
+    "force_answer_on_max_turns": true,
+    "actor_update_max_response_length": 0,
+    "actor_update_align_to_mini_batch": true,
+    "actor_update_batch_adjust_mode": "copy",
+    "turn_advantage_return_source": "score",
+    "turn_advantage_estimator": "gae",
+    "turn_gae_gamma": 1.0,
+    "turn_gae_lambda": 1.0,
+    "turn_advantage_normalization": "turn",
+    "turn_advantage_normalization_eps": 1e-08,
+    "turn_advantage_perq_equalize": true,
+    "treeppo_method": {
+      "prefix_gradient_mode": "replay_all"
+    },
+    "branching": {
+      "enabled": true,
+      "initial_rollouts_per_question": 2
+    },
+    "mcts_branching": {
+      "enabled": true,
+      "disk_root": "outputs/mcts_state/live/trees",
+      "embed_cache_path": "outputs/mcts_state/live/embed_cache.npz",
+      "encoder_model_path": "intfloat/e5-base-v2",
+      "encoder_device": "cpu",
+      "sim_threshold": 0.95,
+      "match_mode": "semantic",
+      "max_in_memory_trees": 4096,
+      "failure_score_threshold": 0.8,
+      "warmstart_paths": [],
+      "warmstart_eager_embed": false,
+      "return_stats_scope": "history",
+      "critic_target_source": "blended",
+      "critic_target_min_visit": 1,
+      "critic_target_current_weight": 0.8,
+      "evolution_enabled": false,
+      "evolution_min_visit": 2,
+      "selection_mode": "question_medium_two_rounds_root",
+      "branches_per_node": 1,
+      "async_tree_flush": true
+    },
+    "turn_format_turn_penalty": 0,
+    "turn_binary_pm_reward": false,
+    "turn_format_require_think": true,
+    "val_before_train_cache": false
+  },
+  "max_turns": 4,
+  "do_search": true,
+  "task": "search",
+  "webshop_env_url": "http://127.0.0.1:8008",
+  "webshop_history_length": 2,
+  "webshop_max_prompt_chars": 13000,
+  "alfworld_env_url": "http://127.0.0.1:8009",
+  "alfworld_history_length": 2,
+  "alfworld_max_prompt_chars": 12000,
+  "alfworld_eval_protocol": "full",
+  "turn_critic": {
+    "backend": "gpu_colocated",
+    "model_path": "",
+    "input_schema": "search-prefix-v1",
+    "device": "cuda",
+    "cuda_visible_devices": "",
+    "train_backbone": true,
+    "gradient_checkpointing": true,
+    "max_length": 1024,
+    "tail_micro_batch_size": 0,
+    "micro_batch_size": 16,
+    "ppo_mini_batch_size": 128,
+    "cliprange_value": 0.2,
+    "value_head_type": "linear",
+    "lr": 5e-06,
+    "lr_warmup_steps_ratio": 0.0,
+    "total_training_steps": 151,
+    "grad_clip": 1.0,
+    "torch_dtype": "bfloat16"
+  }
+}

@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+.env*
+.venv/
+outputs/
+wandb/
+data/*
+!data/data_process/
+environment/webshop/WebShop/
+*.parquet
+*.pt
+*.safetensors
+*.npz
+*.log
