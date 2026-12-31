@@ -107,13 +107,7 @@ def available_tasks() -> Sequence[str]:
 
 
 # ===========================================================================
-# search.py — Search-QA (Search-R1) task spec
-#
-# Wraps the existing, load-bearing `recipe/tree_ppo` search functions — it does
-# not change them. The reward-manager construction is the exact 3-way selection
-# that used to live inline in ``main_turncritic_ppo.py`` (em_binary / shaped
-# RewardManager / ASearcher), moved here verbatim so search behavior is
-# unchanged.
+# Multi-hop QA supports binary EM, shaped rewards and ASearcher scoring.
 # ===========================================================================
 
 

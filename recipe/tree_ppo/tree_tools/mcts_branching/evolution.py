@@ -34,11 +34,8 @@ much of what the current policy does unprompted passes through u". Round-2 walks
 are forced continuations from a *selected* node, so folding them in would bias
 ``rho`` toward whatever the selector picked.
 
-``T_hat`` (online trainability estimate) and ``T_star`` (realized trainability,
-h epochs later) are NOT computed here — they are pure functions of the logged
-``V_fresh`` time-series per qid and are computed offline (see
-``explore/analyze_evolution.py``). Keeping them offline is the "simple but
-effective" choice: the trainer only appends one raw record per (qid, step).
+The trainer logs one record per question and step. Training progress
+over multiple epochs can be computed offline from the V_fresh series.
 
 These functions are pure (no I/O, no torch) so they unit-test in isolation.
 """

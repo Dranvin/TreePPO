@@ -1,4 +1,4 @@
-"""PPO trainer that uses a Search-only turn-level critic."""
+"""TreePPO trainer with an action-prefix critic for multi-turn tasks."""
 
 from __future__ import annotations
 import hashlib
@@ -64,6 +64,9 @@ from recipe.tree_ppo.core_tree_ppo import (
 )
 from recipe.tree_ppo.tree_rollout import GenerationConfig, LLMGenerationManager
 from recipe.tree_ppo.tree_rollout import summarize_rollout_records
+from recipe.tree_ppo.tree_tools.mcts_branching.targets import (
+    blended_critic_target as _blended_critic_target,
+)
 from recipe.tree_ppo.tree_tools.mcts_branching import (
     snapshot_plugin_state as _mcts_snapshot_plugin_state,
     restore_plugin_state as _mcts_restore_plugin_state,
@@ -451,69 +454,12 @@ def _critic_target_source_config(owner: Any) -> str:
     return str(mcts.get("critic_target_source", "rollout"))
 
 
-def _blended_critic_target(
-    *,
-    rollout_return: float,
-    node_value_sum: float,
-    node_visit_count: int,
-    owned_by_rollout: bool,
-    current_weight: float,
-    min_history_visits: int,
-) -> Optional[float]:
-    """Build one de-leaked current/tree critic target.
-
-    The semantic tree has already ingested the current PPO step.  For a walk
-    entry owned by this rollout, its return is therefore present once in the
-    node sufficient statistics and must be removed before the historical mean
-    is formed.  Inherited branch-prefix entries were not written by this
-    rollout, so their node statistics are already leave-one-out.
-
-    ``None`` means that no independent tree history remains; the existing
-    consumer then falls back to the rollout return.  This preserves an exact
-    one-loss path: the only value loss is the usual clipped MSE against the
-    returned scalar target.
-    """
-    alpha = float(current_weight)
-    if not np.isfinite(alpha) or not 0.0 <= alpha <= 1.0:
-        raise ValueError("current_weight must be finite and in [0, 1]")
-    min_visits = int(min_history_visits)
-    if min_visits < 1:
-        raise ValueError("min_history_visits must be >= 1")
-    count = int(node_visit_count)
-    value_sum = float(node_value_sum)
-    current = float(rollout_return)
-    if owned_by_rollout:
-        history_count = count - 1
-        history_sum = value_sum - current
-    else:
-        history_count = count
-        history_sum = value_sum
-    if history_count < min_visits:
-        return None
-    history_mean = history_sum / float(history_count)
-    if not np.isfinite(history_mean):
-        return None
-    return alpha * current + (1.0 - alpha) * history_mean
-
-
 def _prefix_gradient_mode_config(owner):
     return "replay_all"
 
 
 def _perq_gradient_average_enabled(owner: Any) -> bool:
-    """Whether GRPO-style per-question gradient averaging is on.
-
-    CONFIG-AUTHORITATIVE. ``trainer.turn_advantage_perq_equalize`` is the source of
-    truth (read exactly like every other ``turn_advantage_*`` setting, from
-    ``owner.trainer_config``). The env var ``TURN_ADVANTAGE_PERQ_EQUALIZE`` is only a
-    fallback for contexts that lack the config, and if it EXPLICITLY DISAGREES with the
-    config we **fail loud** rather than silently pick one.
-
-    Why: previously env was read FIRST, so ``run_treeppo.sh``'s ``:-False`` env default
-    could silently override ``++trainer.turn_advantage_perq_equalize=true`` and disable
-    perq (the ~step150 collapse fix) despite the config saying True — this happened to the
-    norepl dyn_n2 run. Fail-loud makes any script/YAML drift impossible to miss.
-    """
+    """Use the configured per-question weighting, rejecting conflicting overrides."""
     import os
 
     def _truthy(x: Any) -> bool:
@@ -530,7 +476,8 @@ def _perq_gradient_average_enabled(owner: Any) -> bool:
     env_b = _truthy(env_raw) if env_raw is not None and env_raw != "" else None
     if cfg_b is not None and env_b is not None and (cfg_b != env_b):
         raise ValueError(
-            f"perq (turn_advantage_perq_equalize) config/env MISMATCH: config={cfg_raw!r} -> {cfg_b}, env TURN_ADVANTAGE_PERQ_EQUALIZE={env_raw!r} -> {env_b}. Config is authoritative; align scripts/train.sh + run_treeppo.sh export with the YAML (or unset the env) so per-question gradient averaging is not silently toggled."
+            f"trainer.turn_advantage_perq_equalize={cfg_raw!r} conflicts with "
+            f"TURN_ADVANTAGE_PERQ_EQUALIZE={env_raw!r}. Align or unset the environment variable."
         )
     if cfg_b is not None:
         return cfg_b
@@ -865,23 +812,7 @@ def _masked_response_sums(batch: DataProto, key: str) -> torch.Tensor:
 
 
 def _check_actor_batch_finite(batch: DataProto, *, where: str) -> None:
-    """Fail fast if a tensor entering the actor PPO update is non-finite.
-
-    Catches the failure mode where a corrupted critic produces NaN/Inf
-    advantages or returns that would silently poison actor weights at
-    `optimizer.step()` — once the actor is poisoned, vLLM emits token id 0
-    (`!`) for every sample and the run is unrecoverable.
-
-    Concrete trigger we hit (code P1, 2026-05-20): legacy cold-start critic
-    checkpoint silently failed to load — `is_turn_critic_checkpoint` did not
-    recognise the `pytorch_model.bin + value_head_config.json` layout, so
-    `SearchOnlyCritic` ended up with a randomly-initialised Qwen2.5-3B
-    backbone, critic outputs were garbage, advantages/returns turned NaN,
-    and the actor update wrote NaN weights to vLLM.
-
-    Checked fields: `advantages`, `returns`, `values`, `old_log_probs` — any
-    of which feeding into the PPO loss as non-finite makes the loss NaN.
-    """
+    """Reject non-finite actor inputs before the optimizer can corrupt weights."""
     bad: List[str] = []
     tensors = batch.batch if hasattr(batch, "batch") and batch.batch is not None else {}
     for key in ("advantages", "returns", "values", "old_log_probs", "ref_log_prob"):
@@ -2522,7 +2453,7 @@ class TurnCriticPPOTrainer(RayPPOTrainer):
             )
         else:
             raise NotImplementedError(
-                "Legacy trainer.branching path was removed in the 2026-05-25 dead-code cleanup; enable trainer.mcts_branching instead."
+                "TreePPO requires trainer.mcts_branching.enabled=true."
             )
         if "row_uid" not in batch.non_tensor_batch:
             batch.non_tensor_batch["row_uid"] = np.asarray(

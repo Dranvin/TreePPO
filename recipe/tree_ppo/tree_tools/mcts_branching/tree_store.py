@@ -294,17 +294,8 @@ class QuestionTreeStore:
             # semantics remain correct.
             if self._cache.get(r.qid) is not tree:
                 self._put(r.qid, tree)
-            # Note: an earlier defensive check raised when `search_queries[0]`
-            # normalised-equal `parent.representative_norm`, on the theory that
-            # the caller had forgotten to trim parent prefix off. That check
-            # turned out to produce false positives in PPO smoke v7: with
-            # warmstart trees + a base actor that's near-deterministic on some
-            # prompts, the actor legitimately reproduces the parent node's
-            # query verbatim as its first continuation search. The trim
-            # contract is now enforced by `RolloutRecord.from_branch_output`,
-            # so the belt-and-suspenders check has been removed. Legitimate
-            # repeated queries get absorbed by the exact-norm fast path /
-            # semantic-merge — the tree handles this naturally.
+            # A continuation can repeat the parent query. Trim by depth in
+            # from_branch_output, never by comparing action text.
             if r.search_queries:
                 embs = self.embed_cache.encode(r.search_queries)
             else:

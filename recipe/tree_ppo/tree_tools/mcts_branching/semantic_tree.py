@@ -1,16 +1,11 @@
 """Per-question semantic prefix tree for online PPO branching.
 
-Departures from `recipe/tree_ppo/coldstart/exact_tree.py`:
-  * Child lookup uses cosine similarity over E5 embeddings, not normalized-text
-    exact match. Exact-text hits still take a fast path.
-  * Each node stores all merged query variants (for actor-side rejection
-    sampling) and sufficient statistics over returns (for value variance /
-    Critic-MC disagreement). Raw per-rollout returns/scores are NOT stored —
-    we keep `count, sum, sumsq` so mean/std are O(1) and JSON size stays flat.
-  * No MCTS budget/selection here — selection lives in a separate module
-    (Recovery / Exploration scoring) that this class is the input for.
+Queries match children under the same parent. Normalized text matches
+take precedence over optional embedding similarity. For a continuation,
+insert_rollout updates the branch point and its new suffix. A trunk starts
+at the root. Each node maintains return and score moments across steps.
 
-Persistent vs transient state (post-code-review 2026-05-19):
+Node state:
   * Persistent (saved to JSON/NPZ): visit_count, value_sum, value_sumsq,
     score_sum, score_sumsq, query_variants, variant_norms_seen,
     representative_query/norm/embedding, children_ids, is_terminal.

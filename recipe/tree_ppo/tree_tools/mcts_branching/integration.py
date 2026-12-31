@@ -149,8 +149,7 @@ class MctsBranchingPlugin:
         """Clear transient `state_index` / `next_turn` across all in-memory trees.
 
         Must be called BEFORE inserting this step's round-1 rollouts, otherwise
-        stale per-step pointers from previous steps would survive (see code
-        review High 1).
+        the planner could reuse stale state indices.
         """
         self.join_pending_flush()
         self._touched_qids_this_step.clear()

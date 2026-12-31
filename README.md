@@ -1,113 +1,75 @@
 # TreePPO
 
-**[TreePPO: Learning from Trees and Exploring with Critics for Multi-Turn LLM Agents](https://openreview.net/forum?id=NUpYeIRbkw)**
+[![ICLR 2027](https://img.shields.io/badge/ICLR_2027-Accepted-285D87)](https://openreview.net/forum?id=NUpYeIRbkw)
+[![License](https://img.shields.io/badge/License-Apache_2.0-26734D)](LICENSE)
 
-Accepted at ICLR 2027
+**[TreePPO: Learning from Trees and Exploring with Critics for Multi-Turn LLM Agents](https://openreview.net/forum?id=NUpYeIRbkw)**
 
 Wenbin Duan, Shasha Guo, Tao He, Liang Pang, Zihao Wei, Yunhan Jiang, Xiaoqian Sun, Huawei Shen
 
-TreePPO trains a critic on returns from trajectories that share action prefixes. The critic then allocates more rollout branches to tasks of intermediate difficulty. New trajectories update the Action-Prefix Value Tree (APVT) across training iterations.
+[Quick start](#quick-start) · [Training guide](docs/training.md) · [Implementation notes](docs/training.md#how-apvt-counts-branches) · [Citation](#citation)
 
-![TreePPO training pipeline showing how the APVT supplies critic targets and the critic allocates rollout branches across tasks](docs/assets/treeppo-overview.png)
+## Overview
 
-*Figure 2. The TreePPO training pipeline. The upper panel shows how trajectories contribute to the APVT. The lower panel shows how the critic guides exploration and provides turn-level advantages.*
+TreePPO trains a critic to estimate the value of intermediate states in multi-turn LLM agents. An **Action-Prefix Value Tree (APVT)** pools returns at shared action prefixes across training iterations. The critic learns from these returns and guides both policy updates and the allocation of rollout branches to tasks of intermediate difficulty.
 
-## Training code
+![TreePPO training pipeline showing how APVT supplies critic targets and the critic allocates rollout branches across tasks](docs/assets/treeppo-overview.png)
 
-This repository includes training code for Multi-hop QA, ALFWorld and WebShop with Qwen2.5-Instruct. The release has one training entry point. It contains the task adapters, a modified version of verl, and the data preparation scripts. Weights, data, indexes, environment assets and run artifacts are external.
+*Figure 2. Rollouts supply new outcomes to the tree. The critic learns from these outcomes and guides the next round of exploration.*
 
-## Training environment
+This repository contains the TreePPO training recipe, task adapters, data preparation scripts and a modified version of verl. Model weights, benchmark data, retrieval indexes and simulator assets are external. The release covers the full method. It does not include baseline launchers, ablation sweeps or the paper’s complete evaluation pipeline.
 
-Run from this directory on a Linux CUDA host. Use a fresh Python 3.12 environment. The reference setup uses one node with eight GPUs. The long interactive contexts can require substantial GPU memory. The launcher loads the included verl fork through PYTHONPATH.
+## Quick start
+
+Inspect a training configuration with Python 3.12. This command runs on CPU and needs no model downloads or training dependencies.
 
 ```bash
-python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124
-python -m pip install vllm==0.8.5.post1 packaging ninja
-python -m pip install flash-attn==2.7.4.post1 --no-build-isolation
-python -m pip install -r requirements-train.txt
+git clone https://github.com/Dranvin/TreePPO.git
+cd TreePPO
 python train.py search --size 3B --dry-run
 ```
 
-FlashAttention compilation requires a compatible CUDA toolkit and compiler. Use separate environments for the task services. Run the commands in each task section from the project root. Start the corresponding service in a separate shell before training. Set `--url` for an existing endpoint. For retrieval, include the path `/retrieve`. For interactive tasks, use the base URL.
-
-## Multi-hop QA
-
-Use FlashRAG-style HotpotQA JSONL with question, golden_answers, id and metadata.level. Supply a separate held-out validation file with the same question and answer fields. The builder samples 20,000 training examples with a 2:6:2 easy/medium/hard mix and seed 42. It rejects exact question overlap with the validation file. The validation builder is for monitoring training. It does not construct the paper's four test sets.
+Run the CPU tests for prefix matching, branch updates, critic targets, rollout budgets and launcher settings.
 
 ```bash
-python data/data_process/prepare_hotpotqa_balanced.py --raw /path/to/train.jsonl --validation /path/to/heldout.jsonl
+python -m pip install numpy==2.2.6
+python -m unittest discover -s tests -v
 ```
 
-The retrieval service requires a matching Wiki-18 E5 FAISS index and passage corpus. Install CUDA PyTorch, FAISS and the packages from environment/search/setup/requirements.txt in its own environment. Reserve a separate GPU for the encoder or run this service on a separate host with an appropriate secure endpoint. The bundled service listens on loopback.
+## Training
+
+Follow the [training guide](docs/training.md) to prepare a Linux CUDA environment, data and task services. Each task uses the same [launcher](train.py). These presets include critic warm-up in the total step count.
+
+| Task | CLI task | Tasks per step | Warm-up steps | Warm-up trunks + branches | Joint trunks + mean branches | Total steps |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| [Multi-hop QA](docs/training.md#multi-hop-qa) | `search` | 256 | 25 | 2 + 4 | 2 + 4 | 150 |
+| [ALFWorld](docs/training.md#alfworld) | `alfworld` | 32 | 30 | 8 + 8 | 4 + 4 | 150 |
+| [WebShop](docs/training.md#webshop) | `webshop` | 32 | 30 | 8 + 8 | 4 + 4 | 120 |
+
+For the paper’s **7B actor and 3B critic**, supply the 3B model explicitly. Otherwise the critic defaults to the actor model.
 
 ```bash
-python environment/search/setup/start_searchr1_retriever_port.py \
-  --server-path environment/search/search_r1_patches/search_r1/search/retrieval_server.py \
-  --index_path /path/to/e5.index --corpus_path /path/to/wiki18.jsonl \
-  --retriever_model intfloat/e5-base-v2 --port 8003
+python train.py search --size 7B --critic /path/to/Qwen2.5-3B-Instruct --gpus 8
 ```
 
-In the training environment run
+These are reconstructed presets. Some earlier QA runs used separately prepared warm-up checkpoints. The [implementation notes](docs/training.md#how-apvt-counts-branches) describe how the released code updates branch statistics and how that differs from Appendix B.2.
 
-```bash
-python train.py search --size 3B --check
-python train.py search --size 3B --gpus 8 --seed 42
+## Citation
+
+```bibtex
+@inproceedings{duan2027treeppo,
+  title     = {{TreePPO}: Learning from Trees and Exploring with Critics for Multi-Turn {LLM} Agents},
+  author    = {Duan, Wenbin and Guo, Shasha and He, Tao and Pang, Liang and Wei, Zihao and Jiang, Yunhan and Sun, Xiaoqian and Shen, Huawei},
+  booktitle = {International Conference on Learning Representations},
+  year      = {2027},
+  url       = {https://openreview.net/forum?id=NUpYeIRbkw}
+}
 ```
 
-## ALFWorld
+## Acknowledgments
 
-Acquire the upstream ALFWorld TextWorld games. Set GAMES to the json_2.1.1 directory containing train, valid_seen and valid_unseen. Prepare data in the training environment. Run the server in an ALFWorld environment with TextWorld, FastAPI and Uvicorn. Use the same game tree for both commands.
+TreePPO builds on [verl](https://github.com/verl-project/verl), [Search-R1](https://github.com/PeterGriffinJin/Search-R1) and [verl-agent (GiGPO)](https://github.com/langfengQ/verl-agent). We thank their authors and the maintainers of ALFWorld and WebShop.
 
-```bash
-export GAMES=/path/to/json_2.1.1
-python -m data.data_process.prepare_alfworld_data --input-dir "$GAMES"
-python -m environment.alfworld.server --data-root "$GAMES" --workers 32 --port 8009
-```
+## License
 
-In the training environment run
-
-```bash
-python train.py alfworld --size 3B --check
-python train.py alfworld --size 3B --gpus 8
-```
-
-The default validation split is valid_seen. Supply --val to select a different prepared file.
-
-## WebShop
-
-Place an upstream WebShop installation under environment/webshop/WebShop with its product data and search index. Follow the upstream Java and Pyserini setup and install Flask. Export goals and start the server in that environment. The seed and catalog size must agree so session IDs identify the same goals. The example uses the small catalog.
-
-```bash
-python data/data_process/webshop_export_goals.py --num-products 1000 --seed 233
-python -m environment.webshop.server --num-products 1000 --seed 233 --port 8008
-```
-
-In the training environment run
-
-```bash
-python -m data.data_process.prepare_webshop_data --seed 42
-python train.py webshop --size 3B --check
-python train.py webshop --size 3B --gpus 8
-```
-
-## Run configuration
-
-Use --size 7B for Qwen2.5-7B-Instruct. The actor and critic default to the same base model. To match the paper’s 7B actor experiments, pass `--critic /path/to/Qwen2.5-3B-Instruct` to use a 3B critic. Supply local Hugging Face directories with --actor, --critic and --encoder. Use trusted model sources. Use --train and --val for prepared Parquet files. Console logging is enabled by default. To use W&B, authenticate externally and pass --wandb. Keep credentials outside the source tree.
-
-The launcher creates a fresh output directory under outputs or at --output and records the resolved configuration in run.json. Use a different path for each run. Keep APVT state and checkpoints together.
-
-| Task | Questions per step | Warm-up steps | Warm-up trunks + branches | Joint trunks + mean branches | Final step |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Multi-hop QA | 256 | 25 | 2 + 4 | 2 + 4 | 150 |
-| ALFWorld | 32 | 30 | 8 + 8 | 4 + 4 | 150 |
-| WebShop | 32 | 30 | 8 + 8 | 4 + 4 | 120 |
-
-These are reconstructed training presets. Step counts include frozen-actor warm-up. QA starts a fresh 25-step warm-up with a fixed 2 + 4 budget. Historical runs also used separately prepared warm-up checkpoints. The presets use the paper's unit GAE discount and trace decay. Raw configuration counters include the first joint step and an exclusive stopping boundary. Exact seed-level reproduction also depends on the dataset split, service assets and sampling stack.
-
-The critic learns from the current binary outcome with weight 0.8 and the remaining APVT mean with weight 0.2. If no independent observation remains, the target uses the current outcome. ALFWorld scales critic targets by 10 and converts predictions back for advantage estimation. WebShop retains continuous actor scores and binary success for APVT. In joint training the middle third by critic rank receives six branches, the outer groups three, with remainder handling for the batch budget. Sampling uses up to two passes without replacement within each pass. Unfilled slots restart from the root.
-
-## Checks and dependencies
-
---dry-run prints the resolved configuration using only Python. --check reads the Parquet schemas, checks row counts and imports the trainer. Neither checks service connectivity, GPU memory or distributed execution. Validate those on the target host before a full run.
-
-The included framework code is adapted from verl and Search-R1. The modified training path integrates turn-level policy updates, persistent APVT supervision and tree rollouts. Original source notices and LICENSE accompany this distribution. Obtain external models, datasets and simulator dependencies under their respective terms.
+TreePPO is released under the [Apache License 2.0](LICENSE). See [third-party notices](THIRD_PARTY.md) for upstream code and external assets.

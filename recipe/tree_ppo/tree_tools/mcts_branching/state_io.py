@@ -1,6 +1,6 @@
 """Snapshot & restore for MctsBranchingPlugin state (trees + embed_cache).
 
-Layout convention (caller-enforced, see `scripts/run_critictree_ppo_mcts_branching_gpu0123_prod.sh`):
+Run directory layout:
 
     <run_dir>/mcts_state/live/trees/q_*.{json,npz}     # online-mutated by plugin
     <run_dir>/mcts_state/live/embed_cache.npz          # online-mutated by plugin

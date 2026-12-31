@@ -14,3 +14,11 @@ environment/webshop/WebShop/
 *.safetensors
 *.npz
 *.log
+.DS_Store
+*.bkp.py
+*.bak
+*.pem
+*.key
+.netrc
+wandb_key
+checkpoints/

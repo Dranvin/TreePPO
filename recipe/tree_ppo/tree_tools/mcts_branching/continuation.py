@@ -35,8 +35,8 @@ class GeneratedContinuation:
     `first_new_query` is a convenience accessor.
 
     `source_pool_index` is an optional trainer-side hint: row index in the
-    round-2 DataProto this generation came from. Lets the trainer subset the
-    DataProto to only the kept generations after `apply_diverse_select`.
+    round-2 DataProto this generation came from. The trainer uses this index
+    to align each branch with its recorded node walk.
     """
 
     qid: str
@@ -63,15 +63,11 @@ class GeneratedContinuation:
 @dataclass
 class DiverseSelectResult:
     kept: List[GeneratedContinuation]
-    # (qid, parent_node_id) that received fewer than m kept items — the
-    # trainer can re-issue these with a temperature bump (see DESIGN.md §5).
+    # Compatibility fields for rollout diagnostics. All generated branches are kept.
     under_filled: List[Tuple[str, str]] = field(default_factory=list)
     # Number of candidates rejected by similarity filter, for logging.
     n_rejected_similar: int = 0
-    # Per-kept-record node walk through the tree (aligned with kept_records
-    # built by build_round2_records). Populated by ingest_round2 when it
-    # ingests records into the tree. Required for Change-B critic-target=tree
-    # (per-prefix MC return lookup). Empty when there are no kept records.
+    # Each walk starts at its branch point and includes the generated suffix.
     kept_walks: List[List[str]] = field(default_factory=list)
 
 
@@ -82,8 +78,8 @@ def build_round2_records(kept: Sequence[GeneratedContinuation]) -> List[RolloutR
     """Convert each kept generation into a trimmed `RolloutRecord` ready for
     `QuestionTreeStore.update_from_rollouts`.
 
-    Delegates the trim to `RolloutRecord.from_branch_output(parent_depth=...)`,
-    which slices off the parent prefix per code review High 2.
+    from_branch_output trims the inherited actions by depth. The parent node
+    is the starting point of the branch update.
     """
     return [
         RolloutRecord.from_branch_output(

@@ -408,7 +408,7 @@ BACKBONE_DIR = "backbone"
 OPTIMIZER_STATE_NAME = "optimizer.pt"
 TRAINER_STATE_NAME = "trainer_state.json"
 
-# Legacy cold-start format written by `coldstart/scripts/04_train_critic.py`:
+# Legacy cold-start checkpoint layout:
 # `pytorch_model.bin` holds the FULL SearchOnlyCritic `state_dict()` (keys
 # prefixed `backbone.*` / `value_head.*`), and `value_head_config.json` carries
 # only the head hyperparameters (`value_head_type / value_head_hidden_size /

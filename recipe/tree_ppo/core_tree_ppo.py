@@ -137,7 +137,7 @@ def compute_turn_gae_advantages(
     # Terminal reward is gated by whole-trajectory format validity (format✓ ∧ EM✓).
     traj_ok = trajectory_format_valid(turns)
     if binary_pm_reward:
-        # ±1 OUTCOME reward (user spec 2026-06-01): terminal reward is +1 iff the
+        # With signed rewards, the terminal reward is +1 iff the
         # trajectory is BOTH format-valid AND answer-correct, and -1 in every
         # other case (wrong answer, bad format, or both). EM✓ ⟺ reward>0 because
         # the em_binary scheme emits 1.0 for EM-correct and 0.0 otherwise. This
