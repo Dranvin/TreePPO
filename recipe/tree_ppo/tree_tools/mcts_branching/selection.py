@@ -24,8 +24,7 @@ class SelectedNode:
 
 
 def _is_finite_v(v: Optional[float]) -> bool:
-    """Skip None and non-finite (NaN, inf) V values — silent critic-side bugs
-    must not corrupt selection ranking. Caller should monitor for skips."""
+    """Only finite critic estimates participate in ranking."""
     return v is not None and math.isfinite(v)
 
 

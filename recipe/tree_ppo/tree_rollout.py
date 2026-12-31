@@ -1,4 +1,4 @@
-"""Consolidated from recipe/tree_ppo/rollout/{generation,webshop_generation,sanity,tensor_helper}.py"""
+"""Generate trunk trajectories and continuations for multi-turn tasks."""
 
 from __future__ import annotations
 
@@ -23,7 +23,6 @@ from recipe.tree_ppo.parsing import (
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# from recipe/tree_ppo/rollout/tensor_helper.py
 # ──────────────────────────────────────────────────────────────────────────────
 
 
@@ -110,7 +109,6 @@ class TensorHelper:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# from recipe/tree_ppo/rollout/generation.py
 # ──────────────────────────────────────────────────────────────────────────────
 
 
@@ -281,15 +279,8 @@ class LLMGenerationManager:
         if next_obs_ids.shape[1] <= self.config.max_obs_length:
             return next_obs_ids
 
-        # PER-ROW truncation. The previous version truncated the whole batch to
-        # `keep` and appended `</information>` to EVERY row whenever ANY row was
-        # over-length — which injected a spurious close tag into rows whose own
-        # observation was empty/short. Under multi-depth merged continuation that
-        # corrupts a DORMANT row's (not-yet-started) prefix and breaks row-by-row
-        # equivalence. Fix: only rows whose OWN observation exceeds the limit get
-        # truncated + a re-appended close tag; every other row (incl. empty obs)
-        # keeps its own content untouched. Pad-side agnostic (selects real tokens
-        # by mask, then right-pads the result).
+        # Restore the closing tag only on truncated rows. Short or inactive
+        # rows keep their original observation tokens.
         print(
             "[WARNING] OBSERVATION TOO LONG, CONSIDER CHANGING YOUR CONFIG, "
             f"{next_obs_ids.shape[1]} & {self.config.max_obs_length}"
@@ -879,16 +870,10 @@ class LLMGenerationManager:
         prefix_states: List[Dict[str, Any]],
         prompt_input_ids: torch.Tensor,
     ) -> DataProto:
-        """Like `continue_llm_loop_from_prefix_states_with_prompts` but accepts
-        prefix states branched at DIFFERENT depths (`next_turn`) and runs them in
-        a SINGLE vLLM continuation pass via per-sample `start_turns`.
+        """Batch prefixes of different depths in one vLLM pass.
 
-        The old per-depth grouping cost one FSDP→vLLM weight sync per group; with
-        picks spread over many depths this dominated the step (round-2 generation
-        was 5 sequential passes / ~180s in profiling). Each row still gets exactly
-        `max_turns - next_turn` turns, so trajectories are identical to the grouped
-        path — only the per-group sync overhead is removed. `_stack_state` already
-        left/right-pads variable-length prefixes, so mixed depths stack fine.
+        Each row starts at its own next_turn and can generate up to
+        max_turns - next_turn additional turns.
         """
         if not prefix_states:
             raise ValueError("prefix_states must not be empty")
@@ -1040,7 +1025,6 @@ class LLMGenerationManager:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# from recipe/tree_ppo/rollout/webshop_generation.py
 #
 # WebShop generation manager: drive the env pool through the shared turn loop.
 #
@@ -1293,9 +1277,7 @@ class WebShopGenerationManager(LLMGenerationManager):
         rows = []
         for text, row in zip(next_obs, encoded):
             if text and len(row) > self.config.max_obs_length:
-                # The wrapped template starts with the task and ends with the
-                # current admissible actions/instructions. Preserve both ends:
-                # tail-only truncation can silently drop the shopping goal.
+                # Preserve the goal at the start and the available actions at the end.
                 limit = int(self.config.max_obs_length)
                 head = limit // 3
                 tail = limit - head
@@ -1329,7 +1311,6 @@ class WebShopGenerationManager(LLMGenerationManager):
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# from recipe/tree_ppo/rollout/sanity.py
 #
 # Sanity checks for saved Search-R1 style rollout cases.
 # ──────────────────────────────────────────────────────────────────────────────

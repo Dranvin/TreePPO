@@ -711,12 +711,7 @@ def _valid_action_metrics(batch: DataProto, prefix: str) -> Dict[str, float]:
 
 
 def _response_length_metrics(batch: DataProto, threshold: int) -> Dict[str, float]:
-    """Response-length tail + the drop rate the overlong filter would see.
-
-    `actor_update_max_response_length` defaults to 0 (off) because a threshold below
-    the healthy tail silently halves the actor batch. Read p95/p99 from a good run,
-    set the threshold above them, then watch `actor/overlong_frac`.
-    """
+    """Measure response length quantiles and the fraction above the configured limit."""
     width = batch.batch["responses"].shape[-1]
     lengths = batch.batch["attention_mask"][:, -width:].sum(dim=-1).float()
     out = {

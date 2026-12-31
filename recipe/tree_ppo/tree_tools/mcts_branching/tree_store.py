@@ -8,7 +8,7 @@ class). Responsibilities:
     the right tree.
   * Atomic per-question persistence: `q_{qid}.json` (structure + stats) +
     `q_{qid}.npz` (representative embeddings).
-  * Evict dirty entries with a flush, clean entries silently.
+  * Flush dirty trees before eviction.
 
 Verl coupling: zero. Caller passes RolloutRecord (plain dataclass) parsed from
 DataProto upstream. This keeps the store unit-testable without verl.

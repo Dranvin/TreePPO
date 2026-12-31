@@ -1,8 +1,4 @@
-"""Consolidated from recipe/tree_ppo/parsing/{trajectory,webshop_trajectory}.py
-
-Rollout parsing helpers: Search-R1 trajectory parsing into search prefixes and
-generated turns, plus the WebShop variant that produces the same data model.
-"""
+"""Parse multi-turn trajectories into actions, observations and critic prefixes."""
 
 from __future__ import annotations
 
@@ -13,7 +9,7 @@ from typing import Iterable, List, Optional, Sequence, Tuple
 
 
 # ---------------------------------------------------------------------------
-# trajectory.py — Parse Search-R1 style rollouts into search prefixes and
+# Parse Search-R1 style rollouts into search prefixes and
 # generated turns.
 # ---------------------------------------------------------------------------
 
@@ -371,7 +367,7 @@ def prefix_examples_from_rollout(
 
 
 # ---------------------------------------------------------------------------
-# webshop_trajectory.py — WebShop trajectory parsing — the turn/prefix data
+# WebShop trajectory parsing — the turn/prefix data
 # model for the webshop task.
 #
 # Produces the SAME structures as the search parser

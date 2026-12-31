@@ -1,4 +1,4 @@
-"""Consolidated from recipe/tree_ppo/critic/{modeling,training,worker,pooling,checkpointing}.py"""
+"""Turn-level critic model, training, checkpoint handling and Ray worker."""
 
 from __future__ import annotations
 
@@ -20,20 +20,14 @@ from verl.single_controller.base.decorator import Dispatch, register
 
 
 # ---------------------------------------------------------------------------
-# modeling.py — Search-only turn-level critic model.
+# Search-only turn-level critic model.
 # ---------------------------------------------------------------------------
 
 
 def resolve_ppo_mini_batch_size(
     configured: int, *, micro_batch_size: int, world_size: int
 ) -> int:
-    """Prefixes per critic optimizer step (GLOBAL, summed over ranks).
-
-    `0` means "one step per micro-batch" — the smallest value this schedule can
-    express. A positive value below that used to be silently clamped up to it, so the
-    config read as if it were honoured while the real knob was
-    ``micro_batch_size * world_size``.
-    """
+    """Return the global prefix batch size. Zero selects one global micro-batch."""
     global_micro = max(int(micro_batch_size) * int(world_size), 1)
     configured = int(configured)
     if configured and configured < global_micro:
@@ -273,7 +267,7 @@ class SearchOnlyCritic(nn.Module):
 
 
 # ---------------------------------------------------------------------------
-# pooling.py — Pooling masks for turn-level critic prefix text.
+# Pooling masks for turn-level critic prefix text.
 # ---------------------------------------------------------------------------
 
 
@@ -366,7 +360,7 @@ def build_last_turn_pool_mask(
 
 
 # ---------------------------------------------------------------------------
-# training.py — Training helpers for Tree-PPO turn critics.
+# Training helpers for Tree-PPO turn critics.
 # ---------------------------------------------------------------------------
 
 
@@ -398,7 +392,7 @@ def first_optimizer_lr(optimizer: Any) -> float:
 
 
 # ---------------------------------------------------------------------------
-# checkpointing.py — Checkpoint helpers for the Search-only critic wrapper.
+# Checkpoint helpers for the Search-only critic wrapper.
 # ---------------------------------------------------------------------------
 
 
@@ -408,18 +402,8 @@ BACKBONE_DIR = "backbone"
 OPTIMIZER_STATE_NAME = "optimizer.pt"
 TRAINER_STATE_NAME = "trainer_state.json"
 
-# Legacy cold-start checkpoint layout:
-# `pytorch_model.bin` holds the FULL SearchOnlyCritic `state_dict()` (keys
-# prefixed `backbone.*` / `value_head.*`), and `value_head_config.json` carries
-# only the head hyperparameters (`value_head_type / value_head_hidden_size /
-# value_head_dropout / pooling_type`). The backbone HF architecture is NOT in
-# the checkpoint dir; we recover it from `<run_dir>/config.json`'s `backbone`
-# field (the training args dump 04_train_critic writes at the run root) or
-# from an explicit caller override. Without this fallback, the loader silently
-# treats the dir as a bare HF backbone path, fails to match `backbone.*` keys
-# to a `Qwen2Model`, and ends up with a randomly-initialised critic — exactly
-# the failure mode that caused the PPO smoke `!!!!!` cascade (NaN values →
-# NaN advantages → corrupted actor).
+# Legacy checkpoints store backbone and head weights together. Read the
+# backbone architecture from the run config or the caller's override.
 LEGACY_VALUE_HEAD_CONFIG_NAME = "value_head_config.json"
 LEGACY_FULL_STATE_NAME = "pytorch_model.bin"
 V3_BACKBONE_INDEX_NAME = "pytorch_model.bin.index.json"
@@ -541,9 +525,6 @@ def _load_legacy_critic_checkpoint(
         "value_head_type": str(head_cfg.get("value_head_type", "linear")),
         "value_head_dropout": float(head_cfg.get("value_head_dropout", 0.0)),
         "pooling_type": str(head_cfg.get("pooling_type", "last_token")),
-        # Carried in value_head_config.json so a resumed HL-Gauss critic rebuilds the
-        # SAME support and bin count — a mismatch would silently reinterpret the head's
-        # logits against different bin centres, i.e. change what V means mid-run.
     }
     if (
         "value_head_hidden_size" in head_cfg
@@ -743,7 +724,7 @@ def load_turn_critic_training_state(
 
 
 # ---------------------------------------------------------------------------
-# worker.py — Colocated Ray worker for the Search-only turn critic.
+# Colocated Ray worker for the Search-only turn critic.
 # ---------------------------------------------------------------------------
 
 
@@ -830,9 +811,7 @@ class TurnCriticWorker(Worker):
                 self.model_path,
                 torch_dtype=self.dtype,
                 pooling_type=str(self.config.get("pooling_type", "last_token")),
-                # Same head plumbing as the colocated critic in tree_ppo_ray_trainer.py.
-                # BOTH construction sites must read it: a smoke run showed the head silently
-                # staying scalar because only the other one had been wired.
+                # Use the same head type as the colocated critic.
                 value_head_type=str(self.config.get("value_head_type", "linear")),
             )
 

@@ -1,10 +1,4 @@
-"""Search-QA (Search-R1) prompt / feedback strings.
-
-These are the load-bearing strings the actor sees mid-rollout. They were
-previously inlined in ``recipe/tree_ppo/rollout/generation.py``; they live here so
-the search environment owns its prompt surface. Keep the wording byte-identical
-unless you intend to change rollout behavior.
-"""
+"""Search instructions and feedback messages used during rollouts."""
 
 from __future__ import annotations
 

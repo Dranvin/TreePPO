@@ -1,22 +1,4 @@
-"""Consolidated from recipe/tree_ppo/tasks/{base,search,webshop}.py
-
-Task specifications: the per-task conventions the Tree-PPO method depends on.
-
-A :class:`TaskSpec` bundles everything that differs between tasks — the action
-grammar, how an observation is wrapped, how a critic-prefix state is rendered,
-and how reward managers are built — behind one named, registered object. The
-method code (`recipe/tree_ppo/`) stays task-agnostic and selects a task by name
-(``config.task``, default ``"search"``).
-
-This mirrors the env-side :mod:`environment` registry: ``environment/`` owns the
-*runtime* interaction (driving the retriever / WebShop env), while
-``recipe.tree_ppo.tasks`` owns the *method-side* conventions (parsing / prefixes /
-reward). Both registered tasks are used by turn and branching paths.
-
-The task modules used to self-register on package import; here the
-``register_task(...)`` calls at the bottom of the search/webshop sections run at
-module-import time, preserving that behavior.
-"""
+"""Task registry for trajectory parsing, prefix rendering and reward computation."""
 
 from __future__ import annotations
 
@@ -41,7 +23,7 @@ from recipe.tree_ppo.parsing import (
 
 
 # ===========================================================================
-# base.py — TaskSpec dataclass + name->task registry
+# TaskSpec dataclass + name->task registry
 # ===========================================================================
 
 
@@ -71,8 +53,7 @@ class TaskSpec:
     parse_trajectory: Callable[..., Any]
 
     #: ``render_prefix(question, actions) -> str`` — the critic-prefix state text
-    #: (question/goal + the action sequence so far). Load-bearing; must match what
-    #: the critic was trained on.
+    #: (question/goal + the action sequence so far). Use the same format during training and inference.
     render_prefix: Callable[..., str]
 
     #: ``build_reward_managers(config, tokenizer) -> (train_rm, val_rm)``.
@@ -215,7 +196,7 @@ SEARCH_TASK = register_task(
 
 
 # ===========================================================================
-# webshop.py — WebShop task spec (turn-PPO)
+# WebShop task spec (turn-PPO)
 #
 # The action grammar matches ``environment/webshop/manager.py`` (``search[query]``
 # / ``click[value]``, episode ends at ``click[Buy Now]``). Parsing, critic-prefix

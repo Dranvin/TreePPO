@@ -78,7 +78,6 @@ def calibration_buckets(
 
 # ---------------------------------------------------------------------------
 # Grouped critic reliability summaries for K-rollout evaluation.
-# (consolidated from reliability.py)
 # ---------------------------------------------------------------------------
 
 
@@ -153,5 +152,4 @@ def flatten_metrics(
 
 # ---------------------------------------------------------------------------
 # Run Search-R1 actor rollouts for offline QA evaluation.
-# (consolidated from collect_actor_rollouts.py)
 # ---------------------------------------------------------------------------

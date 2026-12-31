@@ -282,8 +282,7 @@ class SemanticTree:
         """List of representative_query from root → node_id (excluding root)."""
         out: List[str] = []
         cur = self.nodes[node_id]
-        # Hard cap to defend against parent_id cycles introduced by buggy merges.
-        # max_turns ~3 per rollout, so any legitimate path is well under 1000.
+        # Bound traversal even when a saved tree contains a cycle.
         MAX_DEPTH = 1024
         seen: set[str] = set()
         steps = 0
@@ -417,10 +416,6 @@ class SemanticTree:
 
     def validate_and_repair(self) -> Dict[str, int]:
         """Detect and repair structural corruption in the tree.
-
-        Defends against the "child node points to ancestor as parent" cycle
-        bug that historically froze training (see project-mcts-branching-status).
-        Runs four passes; each one logs how many fixes happened.
 
         Returns dict with counts: {
           'unknown_parent_reparented': nodes whose parent_id pointed to a
@@ -690,11 +685,7 @@ class SemanticTree:
                 if child is None or not child.representative_norm:
                     continue
                 parent.children_by_norm[child.representative_norm] = cid
-        # Defensive: cold-start dumps from old merge scripts can contain
-        # parent_id cycles or stale child entries. Repair before returning
-        # so downstream code (path_queries, prefix_text, selection) sees a
-        # well-formed tree. See project_mcts_branching_status — cycles
-        # historically froze training before path_queries had its hard cap.
+        # Repair cycles and stale child references in imported trees.
         t.validate_and_repair()
         return t
 
@@ -756,6 +747,5 @@ class SemanticTree:
                 for vn in norms_for_child:
                     if vn:
                         parent.children_by_norm[vn] = cid
-        # Defensive repair: same rationale as from_coldstart_dict.
         t.validate_and_repair()
         return t

@@ -1,4 +1,4 @@
-"""Consolidated from recipe/tree_ppo/ppo/ (turn_advantage, turn_policy_loss, verl_advantage, batch_builder, abnormal_trajectory, actor_worker, rewards)."""
+"""Turn-level advantages, policy losses and task rewards for TreePPO."""
 
 from __future__ import annotations
 
@@ -137,13 +137,7 @@ def compute_turn_gae_advantages(
     # Terminal reward is gated by whole-trajectory format validity (format✓ ∧ EM✓).
     traj_ok = trajectory_format_valid(turns)
     if binary_pm_reward:
-        # With signed rewards, the terminal reward is +1 iff the
-        # trajectory is BOTH format-valid AND answer-correct, and -1 in every
-        # other case (wrong answer, bad format, or both). EM✓ ⟺ reward>0 because
-        # the em_binary scheme emits 1.0 for EM-correct and 0.0 otherwise. This
-        # REPLACES the {reward, 0} gate — note format✓∧EM✗ also lands on -1 (it
-        # would be 0 under the old gate). The per-turn `format_penalty` below is
-        # independent and is expected to be 0 in this mode.
+        # Signed rewards require both a valid format and a correct answer.
         success = traj_ok and (float(reward) > 0.0)
         gated_reward = 1.0 if success else -1.0
     else:
@@ -986,8 +980,7 @@ class CriticTreeDataParallelPPOActor(DataParallelPPOActor):
             return super().update_policy(data=data)
         use_atpo = mode in ATPO_MODES
 
-        # Two switches would silently swap the algorithm out from under this loss.
-        # Fail loud instead of training something other than what the config says.
+        # Turn-level clipping requires fixed micro-batches and valid turn masks.
         if self.config.use_dynamic_bsz:
             raise ValueError(
                 f"policy_loss_mode={mode!r} does not support use_dynamic_bsz=True: "
