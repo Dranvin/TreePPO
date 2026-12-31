@@ -1,9 +1,8 @@
 """Per-question semantic prefix tree for online PPO branching.
 
 Queries match children under the same parent. Normalized text matches
-take precedence over optional embedding similarity. For a continuation,
-insert_rollout updates the branch point and its new suffix. A trunk starts
-at the root. Each node maintains return and score moments across steps.
+take precedence over optional embedding similarity. Each rollout updates its entire
+path from the root, including any inherited prefix. Each node maintains return and score moments across steps.
 
 Node state:
   * Persistent (saved to JSON/NPZ): visit_count, value_sum, value_sumsq,
@@ -224,7 +223,9 @@ class SemanticTree:
 
         start_id = starting_node_id if starting_node_id is not None else self.root_id
         node = self.nodes[start_id]
-        node.add_visit(final_return, final_score)
+        # Return only the local walk. The trainer prepends the inherited prefix.
+        for prefix_id in self.path_node_ids(start_id):
+            self.nodes[prefix_id].add_visit(final_return, final_score)
         visited = [node.node_id]
 
         for i, q in enumerate(search_queries):

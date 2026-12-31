@@ -3007,7 +3007,6 @@ class TurnCriticPPOTrainer(RayPPOTrainer):
         walks_arr = batch.non_tensor_batch.get("mcts_walks")
         if walks_arr is None:
             return
-        owned_arr = batch.non_tensor_batch.get("mcts_walk_owned_from")
         store = self.mcts_branching.tree_store
         min_visit = int(getattr(cfg, "critic_target_min_visit", 1))
         blended = True
@@ -3049,19 +3048,11 @@ class TurnCriticPPOTrainer(RayPPOTrainer):
             r = None
             if blended and final_returns is not None and (idx < len(final_returns)):
                 r = float(final_returns[idx].item())
-            owned_from = 0
-            if owned_arr is not None and idx < len(owned_arr):
-                try:
-                    owned_from = int(owned_arr[idx])
-                except (TypeError, ValueError):
-                    owned_from = 0
             row_targets: List[Optional[float]] = []
-            for k, nid in enumerate(walk):
+            for nid in walk:
                 try:
                     node = tree.get(nid)
                     n = int(node.visit_count)
-                    vm = float(node.value_mean)
-                    owned = k >= owned_from
                     if r is None:
                         raise ValueError(
                             f"missing final return for blended target row {idx}"
@@ -3070,7 +3061,7 @@ class TurnCriticPPOTrainer(RayPPOTrainer):
                         rollout_return=r,
                         node_value_sum=float(node.value_sum),
                         node_visit_count=n,
-                        owned_by_rollout=owned,
+                        owned_by_rollout=True,
                         current_weight=current_weight,
                         min_history_visits=min_visit,
                     )

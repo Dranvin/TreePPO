@@ -94,13 +94,20 @@ class PrefixTreeTest(unittest.TestCase):
                 self.assertEqual(result.kept_walks[0][0], walk[2])
                 plugin.end_step()
                 tree = self.plugin(mode).tree_store.get_or_load("q")
-                # Only B and D receive the branch outcome. Root, A and C retain
-                # the statistics of the original trunk.
                 nodes = list(walk) + [result.kept_walks[0][-1]]
                 self.assertEqual(
                     [(tree.get(n).visit_count, tree.get(n).value_sum) for n in nodes],
-                    [(1, 0), (1, 0), (2, 1), (1, 0), (1, 1)],
+                    [(2, 1), (2, 1), (2, 1), (1, 0), (1, 1)],
                 )
+                for nid in walk[:3]:
+                    node = tree.get(nid)
+                    for outcome, expected in ((0, 0.2), (1, 0.8)):
+                        target = blended_critic_target(
+                            rollout_return=outcome, node_value_sum=node.value_sum,
+                            node_visit_count=node.visit_count, owned_by_rollout=True,
+                            current_weight=0.8, min_history_visits=1,
+                        )
+                        self.assertAlmostEqual(target, expected)
 
 
 class TargetTest(unittest.TestCase):
@@ -150,9 +157,9 @@ class BudgetTest(unittest.TestCase):
                     self.assertEqual(list(by_task.values()).count(4), n % 3)
 
     def test_warmup_budget(self):
-        picks, info = self.allocate(32, fixed=8)
-        self.assertEqual(info["n_branches_total"], 256)
-        self.assertTrue(all(p.components["question_budget"] == 8 for p in picks))
+        picks, info = self.allocate(32, fixed=4)
+        self.assertEqual(info["n_branches_total"], 128)
+        self.assertTrue(all(p.components["question_budget"] == 4 for p in picks))
 
 
 class LauncherTest(unittest.TestCase):
@@ -167,6 +174,13 @@ class LauncherTest(unittest.TestCase):
                         cmd += ["--critic", str(ROOT / "example-3B")]
                     cfg = json.loads(subprocess.check_output(cmd))
                     trainer = cfg["trainer"]
+                    model = cfg["actor_rollout_ref"]
+                    trunks = 2 if task == "search" else 4
+                    self.assertEqual(model["rollout"]["warmup_n_agent"], trunks)
+                    self.assertEqual(model["rollout"]["n_agent"], trunks)
+                    self.assertEqual(trainer["warmup_extra_rollouts"], 4)
+                    self.assertEqual(model["actor"]["entropy_coeff"],
+                                     0.001 if task == "search" else 0.0)
                     self.assertEqual(cfg["task"], task)
                     self.assertEqual(trainer["total_training_steps"], steps + 1)
                     self.assertEqual(trainer["critic_warmup"], warmup + 1)

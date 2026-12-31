@@ -82,7 +82,7 @@ def configure(args):
         )
         t.update(
             critic_warmup=31,
-            warmup_extra_rollouts=8,
+            warmup_extra_rollouts=4,
             invalid_action_stop_count=0,
             force_answer_on_max_turns=False,
             actor_update_max_response_length=length,
@@ -97,6 +97,7 @@ def configure(args):
         critic.update(lr=2e-6, total_training_steps=steps + 1, micro_batch_size=4)
         a.update(
             kl_loss_coef=0.01,
+            entropy_coeff=0.0,
             ppo_mini_batch_size=32,
             ppo_micro_batch_size=8,
             ppo_max_token_len_per_gpu=32768,
@@ -104,7 +105,7 @@ def configure(args):
         cfg["algorithm"]["kl_ctrl"]["kl_coef"] = 0.01
         r.update(
             n_agent=4,
-            warmup_n_agent=8,
+            warmup_n_agent=4,
             prompt_length=length,
             response_length=512,
             max_num_batched_tokens=32768,

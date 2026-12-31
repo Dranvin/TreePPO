@@ -19,8 +19,10 @@ These presets reconstruct the full TreePPO training schedule. Total steps includ
 | Task | CLI task | Tasks per step | Warm-up steps | Warm-up trunks + branches | Joint trunks + mean branches | Total steps |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | [Multi-hop QA](#multi-hop-qa) | `search` | 256 | 25 | 2 + 4 | 2 + 4 | 150 |
-| [ALFWorld](#alfworld) | `alfworld` | 32 | 30 | 8 + 8 | 4 + 4 | 150 |
-| [WebShop](#webshop) | `webshop` | 32 | 30 | 8 + 8 | 4 + 4 | 120 |
+| [ALFWorld](#alfworld) | `alfworld` | 32 | 30 | 4 + 4 | 4 + 4 | 150 |
+| [WebShop](#webshop) | `webshop` | 32 | 30 | 4 + 4 | 4 + 4 | 120 |
+
+ALFWorld and WebShop use an actor entropy coefficient of 0 and a KL coefficient of 0.01.
 
 ## Running a 7B actor with a 3B critic
 
@@ -108,11 +110,9 @@ Steps start at 1. Joint updates begin at step 26 for QA and 31 for the interacti
 
 ## How APVT counts branches
 
-A trunk writes its return to every visited node, starting at the root. A continuation writes to the branch point and each new suffix node. For example, if a trunk follows A → B → C and a branch starts at B and ends at D, the branch updates B and D. The root and A retain their original counts. The actor can still train on the inherited tokens.
+Each rollout [updates](../recipe/tree_ppo/tree_tools/mcts_branching/semantic_tree.py) every node on its path once, including the root and inherited prefixes (Appendix B.2). For a trunk A → B → C and a continuation A → B → D, the root, A and B each receive two visits. C and D each receive one. The [branch test](../tests/test_treeppo.py) checks the counts after saving and reloading the tree.
 
-Appendix B.2 includes inherited ancestors in the write set. The [implementation](../recipe/tree_ppo/tree_tools/mcts_branching/semantic_tree.py) starts at the branch point, which changes the targets at earlier nodes. The [branch test](../tests/test_treeppo.py) checks the counts after saving and reloading the tree.
-
-During joint training, the [critic target](../recipe/tree_ppo/tree_tools/mcts_branching/targets.py) combines the current outcome (weight 0.8) with the mean of other returns at the node (weight 0.2). It subtracts the current outcome only where that rollout contributed a visit. When no other visit remains, the trainer uses the current outcome alone.
+During joint training, the [critic target](../recipe/tree_ppo/tree_tools/mcts_branching/targets.py) combines the current outcome (weight 0.8) with the mean of other returns at the node (weight 0.2). At each node, the mean excludes the current rollout. When no other visit remains, the trainer uses the current outcome alone.
 
 ## Branch budgets
 
